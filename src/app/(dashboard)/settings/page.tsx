@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Globe,
   DollarSign,
@@ -32,11 +32,15 @@ export default function SettingsPage() {
     currency,
     setCurrency,
     businessProfile,
+    businessProfileLoadError,
     updateBusinessProfile,
     t,
   } = useSettings();
 
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({
     businessName: businessProfile.businessName || "",
     ownerName: businessProfile.ownerName || "",
@@ -45,6 +49,17 @@ export default function SettingsPage() {
     email: businessProfile.email || "",
     taxNumber: businessProfile.taxNumber || "",
   });
+
+  useEffect(() => {
+    setProfileForm({
+      businessName: businessProfile.businessName || "",
+      ownerName: businessProfile.ownerName || "",
+      phone: businessProfile.phone || "",
+      address: businessProfile.address || "",
+      email: businessProfile.email || "",
+      taxNumber: businessProfile.taxNumber || "",
+    });
+  }, [businessProfile]);
 
   const languages: { code: LanguageCode; label: string; desc: string }[] = [
     { code: "en", label: "English", desc: "Default international format" },
@@ -64,11 +79,31 @@ export default function SettingsPage() {
     { code: "GBP", label: "British Pound", symbol: "£" },
   ];
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateBusinessProfile(profileForm);
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
+    setIsSavingProfile(true);
+    setSaveError(null);
+    setSavedSuccess(false);
+
+    try {
+      const savedTo = await updateBusinessProfile(profileForm);
+      setSaveMessage(
+        savedTo === "database"
+          ? "Business profile saved to your account."
+          : "Business profile saved on this device only. Sign in to sync it to the database."
+      );
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3500);
+    } catch (error) {
+      const message =
+        typeof error === "object" && error !== null && "message" in error &&
+        typeof error.message === "string"
+          ? error.message
+          : "Could not save the business profile.";
+      setSaveError(message);
+    } finally {
+      setIsSavingProfile(false);
+    }
   };
 
   const handleResetCache = () => {
@@ -92,7 +127,17 @@ export default function SettingsPage() {
       {savedSuccess && (
         <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl flex items-center gap-3 text-emerald-400 text-sm">
           <Check className="w-5 h-5 flex-shrink-0" />
-          <span>Settings and business profile saved successfully!</span>
+          <span>{saveMessage}</span>
+        </div>
+      )}
+      {businessProfileLoadError && (
+        <div role="alert" className="p-4 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-rose-400 text-sm">
+          Could not fetch the business profile: {businessProfileLoadError}
+        </div>
+      )}
+      {saveError && (
+        <div role="alert" className="p-4 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-rose-400 text-sm">
+          Business profile was not saved: {saveError}
         </div>
       )}
 
@@ -179,10 +224,11 @@ export default function SettingsPage() {
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              className="flex items-center gap-2 px-5 py-2.5 bg-[#00E676] hover:bg-[#00C853] text-[#0B0F17] font-bold text-xs rounded-xl shadow-md transition"
+              disabled={isSavingProfile}
+              className="flex items-center gap-2 px-5 py-2.5 bg-[#00E676] hover:bg-[#00C853] text-[#0B0F17] font-bold text-xs rounded-xl shadow-md transition disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Save className="w-4 h-4" />
-              <span>Save Business Profile</span>
+              <span>{isSavingProfile ? "Saving..." : "Save Business Profile"}</span>
             </button>
           </div>
         </form>

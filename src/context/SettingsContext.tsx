@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { mobileDataParityService } from "@/services/mobileDataParityService";
 
@@ -27,7 +28,8 @@ export interface SettingsContextType {
   setCurrency: (curr: CurrencyCode) => void;
   formatMoney: (amount: number) => string;
   businessProfile: BusinessProfile;
-  updateBusinessProfile: (updates: Partial<BusinessProfile>) => void;
+  businessProfileLoadError: string | null;
+  updateBusinessProfile: (updates: Partial<BusinessProfile>) => Promise<"database" | "local">;
   t: (key: string) => string;
   isRTL: boolean;
 }
@@ -300,6 +302,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<LanguageCode>("en");
   const [currency, setCurrencyState] = useState<CurrencyCode>("PKR");
   const [businessProfile, setBusinessProfileState] = useState<BusinessProfile>(DEFAULT_PROFILE);
+  const [businessProfileLoadError, setBusinessProfileLoadError] = useState<string | null>(null);
 
   // Initialize from localStorage
   useEffect(() => {
@@ -333,18 +336,22 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   // Keep the web business profile aligned with the profile synced by Flutter.
   useEffect(() => {
     let active = true;
-    const loadRemoteProfile = async (userId?: string) => {
-      if (!userId) return;
+    const loadRemoteProfile = async (session: Session | null) => {
+      const user = session?.user;
+      if (!user) return;
+
       try {
-        const profile = await mobileDataParityService.getBusinessProfile(userId);
-        if (!active || !profile) return;
-        const metadata = profile.metadata || {};
+        const profile = await mobileDataParityService.getBusinessProfile(user.id);
+        if (!active) return;
+        setBusinessProfileLoadError(null);
+        const authMetadata = user.user_metadata || {};
+        const metadata = profile?.metadata || {};
         const remoteProfile: BusinessProfile = {
-          businessName: profile.business_name || DEFAULT_PROFILE.businessName,
-          ownerName: String(metadata.owner_name || profile.business_name || DEFAULT_PROFILE.ownerName),
-          phone: profile.phone || "",
+          businessName: profile?.business_name || String(authMetadata.business_name || DEFAULT_PROFILE.businessName),
+          ownerName: profile?.full_name || String(metadata.owner_name || authMetadata.full_name || DEFAULT_PROFILE.ownerName),
+          phone: profile?.phone || String(authMetadata.phone || ""),
           address: String(metadata.address || ""),
-          email: profile.email || "",
+          email: String(metadata.business_email || profile?.email || user.email || ""),
           logoUrl: typeof metadata.logo_url === "string" ? metadata.logo_url : undefined,
           taxNumber: typeof metadata.tax_number === "string" ? metadata.tax_number : undefined,
         };
@@ -352,13 +359,21 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem("hisabdo_profile", JSON.stringify(remoteProfile));
       } catch (error) {
         console.warn("Business profile fetch failed:", error);
+        if (active) {
+          const message =
+            typeof error === "object" && error !== null && "message" in error &&
+            typeof error.message === "string"
+              ? error.message
+              : "Could not load the business profile from the database.";
+          setBusinessProfileLoadError(message);
+        }
       }
     };
 
     const supabase = createClient();
-    void supabase.auth.getSession().then(({ data }) => loadRemoteProfile(data.session?.user.id));
+    void supabase.auth.getSession().then(({ data }) => loadRemoteProfile(data.session));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      void loadRemoteProfile(session?.user.id);
+      void loadRemoteProfile(session);
     });
 
     return () => {
@@ -400,30 +415,35 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("hisabdo_curr", curr);
   };
 
-  const updateBusinessProfile = (updates: Partial<BusinessProfile>) => {
-    setBusinessProfileState((prev) => {
-      const updated = { ...prev, ...updates };
-      localStorage.setItem("hisabdo_profile", JSON.stringify(updated));
-      void createClient().auth.getUser().then(async ({ data, error }) => {
-        if (error || !data.user) return;
-        try {
-          await mobileDataParityService.saveBusinessProfile(data.user.id, {
-            business_name: updated.businessName,
-            phone: updated.phone,
-            email: updated.email,
-            metadata: {
-              owner_name: updated.ownerName,
-              address: updated.address,
-              logo_url: updated.logoUrl,
-              tax_number: updated.taxNumber,
-            },
-          });
-        } catch (saveError) {
-          console.warn("Business profile save failed:", saveError);
-        }
+  const updateBusinessProfile = async (
+    updates: Partial<BusinessProfile>
+  ): Promise<"database" | "local"> => {
+    const updated = { ...businessProfile, ...updates };
+    const supabase = createClient();
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+
+    if (data.session?.user) {
+      await mobileDataParityService.saveBusinessProfile(data.session.user.id, {
+        account_email: data.session.user.email || "",
+        full_name: updated.ownerName,
+        business_name: updated.businessName,
+        phone: updated.phone,
+        metadata: {
+          address: updated.address,
+          business_email: updated.email,
+          logo_url: updated.logoUrl,
+          tax_number: updated.taxNumber,
+        },
       });
-      return updated;
-    });
+      setBusinessProfileState(updated);
+      localStorage.setItem("hisabdo_profile", JSON.stringify(updated));
+      return "database";
+    }
+
+    setBusinessProfileState(updated);
+    localStorage.setItem("hisabdo_profile", JSON.stringify(updated));
+    return "local";
   };
 
   const formatMoney = (amount: number) => {
@@ -454,6 +474,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         setCurrency,
         formatMoney,
         businessProfile,
+        businessProfileLoadError,
         updateBusinessProfile,
         t,
         isRTL,

@@ -112,6 +112,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setToken(data.session.access_token);
         localStorage.setItem("hisabdo_user", JSON.stringify(profile));
         localStorage.setItem("hisabdo_token", data.session.access_token);
+      } else {
+        let cachedGuest = false;
+        try {
+          cachedGuest = Boolean(cachedUser && JSON.parse(cachedUser).isGuest);
+        } catch {}
+
+        if (!cachedGuest) {
+          setUser(null);
+          setToken(null);
+          localStorage.removeItem("hisabdo_user");
+          localStorage.removeItem("hisabdo_token");
+          document.cookie = "hisabdo_auth_token=; path=/; max-age=0";
+        }
       }
     } catch (err) {
       console.warn("Session verification warning:", err);
@@ -161,26 +174,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (error) {
-        // Fallback for demo credentials or offline
-        if (email.toLowerCase().includes("demo") || email.toLowerCase().includes("merchant")) {
-          const demoUser: UserProfile = {
-            id: "demo-user-1",
-            name: "Hamza Merchant (Demo)",
-            email: email,
-            phone: "+92 300 1234567",
-            shopName: "Hamza Traders & Supplier Enterprise",
-            isGuest: false,
-          };
-          setUser(demoUser);
-          setToken("demo-token");
-          localStorage.setItem("hisabdo_user", JSON.stringify(demoUser));
-          localStorage.setItem("hisabdo_token", "demo-token");
-          return { success: true };
-        }
         return { success: false, message: error.message };
       }
 
-      if (data.user) {
+      if (data.user && data.session) {
         const profile: UserProfile = {
           id: data.user.id,
           name: data.user.user_metadata?.full_name || data.user.email?.split("@")[0] || "Merchant",
@@ -190,18 +187,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           isGuest: false,
         };
         setUser(profile);
-        setToken(data.session?.access_token || "");
+        setToken(data.session.access_token);
         localStorage.setItem("hisabdo_user", JSON.stringify(profile));
-        if (data.session?.access_token) {
-          localStorage.setItem("hisabdo_token", data.session.access_token);
-          document.cookie = `hisabdo_auth_token=${data.session.access_token}; path=/; max-age=86400`;
-        } else {
-          document.cookie = "hisabdo_auth_token=demo-token; path=/; max-age=86400";
-        }
+        localStorage.setItem("hisabdo_token", data.session.access_token);
+        document.cookie = `hisabdo_auth_token=${data.session.access_token}; path=/; max-age=86400`;
         return { success: true };
       }
 
-      return { success: false, message: "Login failed. Please try again." };
+      return { success: false, message: "Login did not return an authenticated session. Please try again." };
     } catch (err: any) {
       return { success: false, message: err?.message || "Authentication error." };
     } finally {
@@ -246,6 +239,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (data.user) {
+        if (!data.session) {
+          return {
+            success: true,
+            message: "Account created. Please check your email to confirm your registration before signing in.",
+          };
+        }
+
         const profile: UserProfile = {
           id: data.user.id,
           name: formData.name,
@@ -256,15 +256,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
         setUser(profile);
         localStorage.setItem("hisabdo_user", JSON.stringify(profile));
-        if (data.session?.access_token) {
-          setToken(data.session.access_token);
-          localStorage.setItem("hisabdo_token", data.session.access_token);
-          document.cookie = `hisabdo_auth_token=${data.session.access_token}; path=/; max-age=86400`;
-        }
+        setToken(data.session.access_token);
+        localStorage.setItem("hisabdo_token", data.session.access_token);
+        document.cookie = `hisabdo_auth_token=${data.session.access_token}; path=/; max-age=86400`;
         return { success: true };
       }
 
-      return { success: true, message: "Please check your email to confirm registration." };
+      return { success: false, message: "Registration did not return a user account. Please try again." };
     } catch (err: any) {
       return { success: false, message: err?.message || "Registration failed." };
     } finally {

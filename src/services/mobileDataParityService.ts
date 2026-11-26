@@ -42,12 +42,14 @@ export type TaskRecord = {
 export type BusinessProfileRecord = {
   id: string;
   user_id: string;
-  client_uuid: string | null;
-  business_name: string;
+  client_uuid: string;
+  email: string;
+  full_name?: string | null;
   phone: string | null;
-  email: string | null;
+  business_name: string | null;
   metadata: Record<string, unknown>;
   version: number;
+  created_at: string;
   updated_at: string;
   deleted_at: string | null;
 };
@@ -178,25 +180,61 @@ export const mobileDataParityService = {
   },
 
   async getBusinessProfile(userId: string): Promise<BusinessProfileRecord | null> {
-    const { data, error } = await active(createClient().from("user_profiles").select("*").eq("user_id", userId)).maybeSingle();
+    const { data, error } = await createClient()
+      .from("user_profiles")
+      .select("*")
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .maybeSingle();
     if (error) throw error;
     return data as BusinessProfileRecord | null;
   },
 
-  async saveBusinessProfile(userId: string, input: { business_name: string; phone?: string; email?: string; metadata?: Record<string, unknown> }): Promise<BusinessProfileRecord> {
+  async saveBusinessProfile(
+    userId: string,
+    input: {
+      account_email: string;
+      full_name: string;
+      business_name: string;
+      phone?: string;
+      metadata?: Record<string, unknown>;
+    }
+  ): Promise<BusinessProfileRecord> {
     const client = createClient();
     const existing = await this.getBusinessProfile(userId);
-    const { data, error } = await client.from("user_profiles").upsert({
-      ...(existing?.client_uuid ? { client_uuid: existing.client_uuid } : { client_uuid: uuid() }),
-      user_id: userId,
+    const now = new Date().toISOString();
+    const metadata = {
+      ...existing?.metadata,
+      ...input.metadata,
+      owner_name: input.full_name.trim() || existing?.metadata?.owner_name || existing?.full_name || "Merchant",
+    };
+    const profile = {
+      email: existing?.email || input.account_email,
       business_name: input.business_name.trim(),
       phone: input.phone || null,
-      email: input.email || null,
-      metadata: input.metadata || existing?.metadata || {},
-      version: (existing?.version || 0) + 1,
-      updated_at: new Date().toISOString(),
-      deleted_at: null,
-    }, { onConflict: "user_id" }).select().single();
+      metadata,
+      updated_at: now,
+    };
+    const result = existing
+      ? await client.from("user_profiles")
+        .update({ ...profile, version: Number(existing.version || 0) + 1 })
+        .eq("id", existing.id)
+        .eq("user_id", userId)
+        .select()
+        .single()
+      : await client.from("user_profiles")
+        .insert([{
+          id: userId,
+          user_id: userId,
+          client_uuid: uuid(),
+          version: 1,
+          created_at: now,
+          deleted_at: null,
+          ...profile,
+        }])
+        .select()
+        .single();
+    const { data, error } = result;
     if (error) throw error;
     return data as BusinessProfileRecord;
   },

@@ -28,6 +28,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const {
@@ -58,6 +59,11 @@ export default function RegisterPage() {
         return;
       }
 
+      if (result.message) {
+        setSuccessMessage(result.message);
+        return;
+      }
+
       router.replace("/dashboard");
     } catch (error) {
       setServerError("Unable to connect to the authentication server.");
@@ -85,6 +91,11 @@ export default function RegisterPage() {
           <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-start gap-3 text-rose-400 text-xs animate-shake">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="flex-1">{serverError}</div>
+          </div>
+        )}
+        {successMessage && (
+          <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400 text-xs">
+            {successMessage}
           </div>
         )}
 

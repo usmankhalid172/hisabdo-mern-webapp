@@ -16,7 +16,7 @@ BEGIN
   DELETE FROM app.customers WHERE user_id = uid;
   DELETE FROM app.attachments WHERE user_id = uid;
   DELETE FROM app.categories WHERE user_id = uid;
-  DELETE FROM app.user_profiles WHERE user_id = uid;
+  DELETE FROM app.user_profiles WHERE id = uid;
   DELETE FROM app.outbox WHERE user_id = uid;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;

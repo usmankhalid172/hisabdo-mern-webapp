@@ -377,7 +377,7 @@ export default function DashboardLayout({
               null
             ) : pathname.startsWith("/settings") ? (
               null
-            ) : pathname.startsWith("/dashboard") ? null : (
+            ) : (
               <Link
                 href="/customers"
                 className="px-3.5 py-1.5 text-xs font-semibold bg-[#00E676] hover:bg-[#00C853] text-[#0B0F17] rounded-xl transition-all shadow-sm flex items-center gap-1.5"
