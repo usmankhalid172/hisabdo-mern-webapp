@@ -95,9 +95,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setToken(cachedToken);
       }
 
-      // 2. Check Supabase sessionTypeScript: Restart TS Server
+      // 2. Check Supabase session
       const supabase = createClient();
-      const { data } = await supabase.auth.getSession();
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Session check timed out")), 10000)
+      );
+      const { data } = await Promise.race([
+        supabase.auth.getSession(),
+        timeoutPromise,
+      ]);
 
       if (data?.session?.user) {
         const suUser = data.session.user;

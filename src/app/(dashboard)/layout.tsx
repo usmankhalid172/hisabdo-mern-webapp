@@ -36,7 +36,7 @@ export default function DashboardLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isLoading, isGuest, logout } = useAuth();
+  const { user, token, isLoading, isGuest, logout } = useAuth();
   const { theme, toggleTheme, language, setLanguage, t, businessProfile } = useSettings();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
@@ -50,17 +50,25 @@ export default function DashboardLayout({
     const checkEmailVerification = async () => {
       if (isLoading) return;
 
-      if (isGuest) {
+      const isDemoUser = user?.id === "demo-user-1" || token === "demo-token";
+      const hasGuestCookie =
+        typeof document !== "undefined" &&
+        document.cookie.split("; ").some((c) => c === "hisabdo_guest=true");
+
+      if (isGuest || isDemoUser || (!user && hasGuestCookie)) {
         setEmailVerificationStatus("verified");
         return;
       }
 
       try {
         const supabase = createClient();
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Email verification check timed out")), 10000)
+        );
         const {
           data: { user: suUser },
           error,
-        } = await supabase.auth.getUser();
+        } = await Promise.race([supabase.auth.getUser(), timeoutPromise]);
 
         if (!active) return;
 
@@ -71,6 +79,15 @@ export default function DashboardLayout({
         }
 
         if (!suUser) {
+          // Clear stale non-Supabase cookies so middleware does not bounce /login back to /dashboard
+          if (typeof document !== "undefined") {
+            document.cookie = "hisabdo_guest=; path=/; max-age=0";
+            document.cookie = "hisabdo_auth_token=; path=/; max-age=0";
+          }
+          if (typeof window !== "undefined") {
+            localStorage.removeItem("hisabdo_user");
+            localStorage.removeItem("hisabdo_token");
+          }
           setEmailVerificationStatus("redirecting");
           router.replace("/login");
           return;
@@ -97,7 +114,7 @@ export default function DashboardLayout({
     return () => {
       active = false;
     };
-  }, [isGuest, isLoading, router]);
+  }, [isGuest, isLoading, router, token, user?.id]);
 
   const navItems = [
     { name: t("dashboard"), href: "/dashboard", icon: LayoutDashboard },
