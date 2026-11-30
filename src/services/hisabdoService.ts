@@ -385,11 +385,12 @@ export class HisabDoService {
     }
 
     if (updatedCust) {
+      const savedCust: Customer = updatedCust;
       this.setLocal(userId, "customers", updatedList);
-      if (selectedCurrency === "PKR") return updatedCust;
+      if (selectedCurrency === "PKR") return savedCust;
       return {
-        ...updatedCust,
-        opening_balance: await convertFromPKR((updatedCust as Customer).opening_balance, selectedCurrency),
+        ...savedCust,
+        opening_balance: await convertFromPKR(savedCust.opening_balance, selectedCurrency),
         currency: selectedCurrency,
       };
     }
@@ -602,11 +603,12 @@ export class HisabDoService {
     }
 
     if (updatedItem) {
+      const savedIncome: Income = updatedItem;
       this.setLocal(userId, "incomes", updatedList);
-      if (selectedCurrency === "PKR") return updatedItem;
+      if (selectedCurrency === "PKR") return savedIncome;
       return {
-        ...updatedItem,
-        amount: await convertFromPKR((updatedItem as Income).amount, selectedCurrency),
+        ...savedIncome,
+        amount: await convertFromPKR(savedIncome.amount, selectedCurrency),
       };
     }
     throw new Error("Income record not found");
@@ -800,11 +802,12 @@ export class HisabDoService {
     }
 
     if (updatedItem) {
+      const savedExpense: Expense = updatedItem;
       this.setLocal(userId, "expenses", updatedList);
-      if (selectedCurrency === "PKR") return updatedItem;
+      if (selectedCurrency === "PKR") return savedExpense;
       return {
-        ...updatedItem,
-        amount: await convertFromPKR((updatedItem as Expense).amount, selectedCurrency),
+        ...savedExpense,
+        amount: await convertFromPKR(savedExpense.amount, selectedCurrency),
       };
     }
     throw new Error("Expense record not found");
@@ -980,11 +983,12 @@ export class HisabDoService {
     }
 
     if (updatedItem) {
+      const savedLedgerTx: LedgerTransaction = updatedItem;
       this.setLocal(userId, "ledger_txs", updatedList);
-      if (selectedCurrency === "PKR") return updatedItem;
+      if (selectedCurrency === "PKR") return savedLedgerTx;
       return {
-        ...updatedItem,
-        amount: await convertFromPKR((updatedItem as LedgerTransaction).amount, selectedCurrency),
+        ...savedLedgerTx,
+        amount: await convertFromPKR(savedLedgerTx.amount, selectedCurrency),
       };
     }
     throw new Error("Ledger transaction record not found");
