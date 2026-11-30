@@ -8,8 +8,34 @@ import {
   DEFAULT_INCOME_CATEGORIES,
   DEFAULT_EXPENSE_CATEGORIES,
 } from "../src/lib/validations/formDateValidation.ts";
+import { registerSchema } from "../src/lib/validations/auth.ts";
 
 test("================ HISABDO FORM STANDARDIZATION TESTS ================", async (t) => {
+  await t.test("Email validation rejects malformed addresses and trims valid ones", () => {
+    const registration = {
+      name: "Test Merchant",
+      email: " merchant@example.com ",
+      phone: "",
+      shopName: "",
+      password: "StrongPassword1!",
+      confirmPassword: "StrongPassword1!",
+    };
+    const validResult = registerSchema.safeParse(registration);
+
+    assert.equal(validResult.success, true, "Valid email with surrounding whitespace is accepted");
+    if (validResult.success) {
+      assert.equal(validResult.data.email, "merchant@example.com", "Email is trimmed before use");
+    }
+
+    for (const email of ["invalid-email", "user@@example.com", "user..name@example.com", "user@-example.com"]) {
+      assert.equal(
+        registerSchema.safeParse({ ...registration, email }).success,
+        false,
+        `Malformed email is rejected: ${email}`
+      );
+    }
+  });
+
   // 1. COMPONENT REUSE AND SINGLE IMPLEMENTATION VERIFICATION
   await t.test("1. Component Reuse Across All Entry Points", () => {
     const transactionsSrc = fs.readFileSync("src/app/(dashboard)/transactions/page.tsx", "utf8");

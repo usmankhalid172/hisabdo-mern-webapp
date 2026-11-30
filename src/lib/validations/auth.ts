@@ -2,15 +2,11 @@ import { z } from "zod";
 
 // ===== SHARED VALIDATORS =====
 
-const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 const emailValidator = z
   .string()
   .trim()
   .min(1, "Email is required")
-  .refine((email) => emailRegex.test(email), {
-    message: "Please enter a valid email address",
-  });
+  .pipe(z.email({ error: "Please enter a valid email address" }));
 
 const passwordValidator = z
   .string()
